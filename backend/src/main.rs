@@ -16,6 +16,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let router = Router::new()
         .route("/health", get(check_health))
         .route("/db_check", get(db_check))
+        .route("/fuel_types", get(fuel_types))
         .with_state(pool);
     println!("Listening on {}", "0.0.0.0:8080");
 
@@ -42,4 +43,13 @@ async fn db_check(State(pool): State<PgPool>) -> Result<String, (StatusCode, Str
             })?;
 
     Ok(format!("Postgres replied: {}", rows.len()))
+}
+
+async fn fuel_types(State(pool): State<PgPool>) -> Result<Json<Vec<String>>, (StatusCode, String)> {
+    let rows = sqlx::query_scalar::<_, String>("SELECT name FROM fuel_types;")
+        .fetch_all(&pool)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+
+    Ok(axum::Json(rows))
 }
