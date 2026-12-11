@@ -29,13 +29,15 @@ async fn check_health() -> String {
 }
 
 async fn db_check(State(pool): State<PgPool>) -> Result<String, (StatusCode, String)> {
-    let rows = sqlx::query(r#"
+    let rows = sqlx::query(
+        r#"
         SELECT DISTINCT ON (price_reports.station_reference, price_reports.fuel_reference) stations.name AS station_name, fuel_types.name AS fuel_name, price_reports.price, report_time, source
         FROM price_reports
         INNER JOIN stations ON price_reports.station_reference = stations.station_id
         INNER JOIN fuel_types ON price_reports.fuel_reference = fuel_types.fuel_id
         ORDER BY price_reports.station_reference, price_reports.fuel_reference, report_time DESC, report_id DESC;
-    "#).fetch_all(&pool).await.map_err(|error| {
+        "#
+    ).fetch_all(&pool).await.map_err(|error| {
                 (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
             })?;
 
