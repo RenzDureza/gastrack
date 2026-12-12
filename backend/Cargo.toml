@@ -6,9 +6,11 @@ edition = "2024"
 [dependencies]
 axum = "0.8.9"
 dotenvy = "0.15.7"
+serde = "1.0.230"
 sqlx = { version = "0.8", default-features = false, features = [
     "runtime-tokio",
     "tls-rustls-ring-webpki",
     "postgres",
+    "macros",
 ] }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
