@@ -1,7 +1,12 @@
 mod db;
 use std::env;
 
-use axum::{self, Router, extract::State, http::StatusCode, routing::get};
+use axum::{
+    self, Router,
+    extract::{Path, State},
+    http::StatusCode,
+    routing::get,
+};
 use dotenvy::dotenv;
 use sqlx::PgPool;
 use tokio::{self, net::TcpListener};
@@ -17,6 +22,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/health", get(check_health))
         .route("/db_check", get(db_check))
         .route("/fuel_types", get(fuel_types))
+        .route("/stations/{city}", get(stations))
         .with_state(pool);
     println!("Listening on {}", "0.0.0.0:8080");
 
@@ -45,11 +51,27 @@ async fn db_check(State(pool): State<PgPool>) -> Result<String, (StatusCode, Str
     Ok(format!("Postgres replied: {}", rows.len()))
 }
 
-async fn fuel_types(State(pool): State<PgPool>) -> Result<Json<Vec<String>>, (StatusCode, String)> {
+async fn fuel_types(
+    State(pool): State<PgPool>,
+) -> Result<axum::Json<Vec<String>>, (StatusCode, String)> {
     let rows = sqlx::query_scalar::<_, String>("SELECT name FROM fuel_types;")
         .fetch_all(&pool)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
 
     Ok(axum::Json(rows))
+}
+
+async fn stations(
+    State(pool): State<PgPool>,
+    Path(city): Path<String>,
+) -> Result<axum::Json<Vec<String>>, (StatusCode, String)> {
+    let row =
+        sqlx::query_scalar::<_, String>("SELECT name FROM stations WHERE city = $1 ORDER BY name")
+            .bind(&city)
+            .fetch_all(&pool)
+            .await
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+
+    Ok(axum::Json(row))
 }
