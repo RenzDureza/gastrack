@@ -95,6 +95,13 @@ async fn price_history_city(
     Path(city): Path<String>,
     Query(days): Query<HistoryParams>,
 ) -> Result<axum::Json<Vec<HistoryPoints>>, (StatusCode, String)> {
+    if days.days < 1 || days.days > 365 {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "days must be between 1 to 365".to_string(),
+        ));
+    }
+
     let row = sqlx::query_as::<_, HistoryPoints>(
         r#"
             WITH daily_reports AS (
