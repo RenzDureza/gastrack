@@ -3,13 +3,26 @@ use std::env;
 
 use axum::{
     self, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     routing::get,
 };
 use dotenvy::dotenv;
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tokio::{self, net::TcpListener};
+
+#[derive(Deserialize, Debug)]
+struct HistoryParams {
+    days: u32,
+}
+
+#[derive(Serialize, Debug, sqlx::FromRow)]
+struct HistoryPoints {
+    date: String,
+    fuel_id: i64,
+    average_price: f64,
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -23,6 +36,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/db_check", get(db_check))
         .route("/fuel_types", get(fuel_types))
         .route("/stations/{city}", get(stations))
+        .route("/history/{city}", get(price_history_city))
         .with_state(pool);
     println!("Listening on {}", "0.0.0.0:8080");
 
@@ -72,6 +86,46 @@ async fn stations(
             .fetch_all(&pool)
             .await
             .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+
+    Ok(axum::Json(row))
+}
+
+async fn price_history_city(
+    State(pool): State<PgPool>,
+    Path(city): Path<String>,
+    Query(days): Query<HistoryParams>,
+) -> Result<axum::Json<Vec<HistoryPoints>>, (StatusCode, String)> {
+    let row = sqlx::query_as::<_, HistoryPoints>(
+        r#"
+            WITH daily_reports AS (
+                SELECT DISTINCT ON (price_reports.station_reference, price_reports.fuel_reference, report_date)
+                    stations.name,
+                    price_reports.fuel_reference,
+                    price_reports.price,
+                    price_reports.report_time,
+                    (price_reports.report_time AT TIME ZONE 'Asia/Manila')::date AS report_date
+                FROM price_reports
+                INNER JOIN stations
+                    ON price_reports.station_reference = stations.station_id
+                WHERE stations.city = $1
+                    AND price_reports.report_time >= CURRENT_TIMESTAMP - ($2::bigint * INTERVAL '1 day')
+                ORDER BY
+                    price_reports.station_reference,
+                    price_reports.fuel_reference,
+                    report_date,
+                    price_reports.report_time DESC,
+                    price_reports.report_id DESC
+            )
+            SELECT report_date::text AS date, fuel_reference AS fuel_id, AVG(price)::double precision AS average_price
+            FROM daily_reports
+            GROUP BY report_date, fuel_reference
+            ORDER BY report_date, fuel_reference;
+        "#)
+    .bind(&city)
+    .bind(i64::from(days.days))
+    .fetch_all(&pool)
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
 
     Ok(axum::Json(row))
 }
