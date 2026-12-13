@@ -30,6 +30,17 @@ struct FuelPoints {
     name: String,
 }
 
+#[derive(Serialize, Debug, sqlx::FromRow)]
+struct StationPoints {
+    station_id: i64,
+    name: String,
+    brand: String,
+    address: String,
+    city: String,
+    lat: f64,
+    lng: f64,
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenv().ok();
@@ -86,9 +97,9 @@ async fn fuel_types(
 async fn stations(
     State(pool): State<PgPool>,
     Path(city): Path<String>,
-) -> Result<axum::Json<Vec<String>>, (StatusCode, String)> {
+) -> Result<axum::Json<Vec<StationPoints>>, (StatusCode, String)> {
     let row =
-        sqlx::query_scalar::<_, String>("SELECT name FROM stations WHERE city = $1 ORDER BY name")
+        sqlx::query_as::<_, StationPoints>("SELECT station_id, name, brand, address, city, ST_Y(coordinates::geometry) AS lat, ST_x(coordinates::geometry) AS lng FROM stations WHERE city = $1 ORDER BY name")
             .bind(&city)
             .fetch_all(&pool)
             .await
