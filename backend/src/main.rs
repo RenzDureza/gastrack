@@ -24,6 +24,12 @@ struct HistoryPoints {
     average_price: f64,
 }
 
+#[derive(Serialize, Debug, sqlx::FromRow)]
+struct FuelPoints {
+    fuel_id: i64,
+    name: String,
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenv().ok();
@@ -67,11 +73,12 @@ async fn db_check(State(pool): State<PgPool>) -> Result<String, (StatusCode, Str
 
 async fn fuel_types(
     State(pool): State<PgPool>,
-) -> Result<axum::Json<Vec<String>>, (StatusCode, String)> {
-    let rows = sqlx::query_scalar::<_, String>("SELECT name FROM fuel_types;")
-        .fetch_all(&pool)
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+) -> Result<axum::Json<Vec<FuelPoints>>, (StatusCode, String)> {
+    let rows =
+        sqlx::query_as::<_, FuelPoints>("SELECT fuel_id, name FROM fuel_types ORDER BY fuel_id;")
+            .fetch_all(&pool)
+            .await
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
 
     Ok(axum::Json(rows))
 }
