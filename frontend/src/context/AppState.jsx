@@ -1,16 +1,33 @@
-import { createContext, useContext, useMemo, useState } from 'react'
-import { CITIES, DEFAULT_CITY_ID } from '../config/app.js'
+import { createContext, useContext, useMemo, useState } from "react";
+import { getCities } from "../api/client.js";
+import { useAsync } from "../hooks/useAsync.js";
 
-const Ctx = createContext(null)
+const Ctx = createContext(null);
 
-// Global state shared by every page. Add new cross-page settings here.
 export function AppStateProvider({ children }) {
-  const [cityId, setCity] = useState(DEFAULT_CITY_ID)
+  const { data, loading, error } = useAsync(getCities, []);
+  const cities = useMemo(
+    () =>
+      (data ?? []).map((name) => ({
+        id: name,
+        name: name,
+      })),
+    [data],
+  );
+  const [cityId, setCity] = useState("");
+
   const value = useMemo(
-    () => ({ city: CITIES.find((c) => c.id === cityId), cities: CITIES, setCity }),
-    [cityId]
-  )
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+    () => ({
+      city: cities.find((city) => city.id === cityId) ?? cities[0],
+      cities,
+      setCity,
+      loading,
+      error,
+    }),
+    [cities, cityId, loading, error],
+  );
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-export const useAppState = () => useContext(Ctx)
+export const useAppState = () => useContext(Ctx);
