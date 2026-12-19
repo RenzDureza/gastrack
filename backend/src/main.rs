@@ -39,6 +39,11 @@ struct StationPoints {
     city: String,
     lat: f64,
     lng: f64,
+    fuel_id: i64,
+    fuel_name: String,
+    price: f64,
+    report_time: String,
+    source: String,
 }
 
 #[tokio::main]
@@ -98,12 +103,41 @@ async fn stations(
     State(pool): State<PgPool>,
     Path(city): Path<String>,
 ) -> Result<axum::Json<Vec<StationPoints>>, (StatusCode, String)> {
-    let row =
-        sqlx::query_as::<_, StationPoints>("SELECT station_id, name, brand, address, city, ST_Y(coordinates::geometry) AS lat, ST_x(coordinates::geometry) AS lng FROM stations WHERE city = $1 ORDER BY name")
-            .bind(&city)
-            .fetch_all(&pool)
-            .await
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    let row = sqlx::query_as::<_, StationPoints>(
+        "
+        SELECT DISTINCT ON (
+            price_reports.station_reference,
+            price_reports.fuel_reference
+        )
+            stations.station_id,
+            stations.name,
+            stations.brand,
+            stations.address,
+            stations.city,
+            ST_Y(stations.coordinates::geometry) AS lat,
+            ST_X(stations.coordinates::geometry) AS lng,
+            fuel_types.fuel_id,
+            fuel_types.name AS fuel_name,
+            price_reports.price::double precision AS price,
+            price_reports.report_time::text AS report_time,
+            price_reports.source
+        FROM stations
+        INNER JOIN price_reports
+            ON price_reports.station_reference = stations.station_id
+        INNER JOIN fuel_types
+            ON price_reports.fuel_reference = fuel_types.fuel_id
+        WHERE stations.city = $1
+        ORDER BY
+            price_reports.station_reference,
+            price_reports.fuel_reference,
+            price_reports.report_time DESC,
+            price_reports.report_id DESC;
+        ",
+    )
+    .bind(&city)
+    .fetch_all(&pool)
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
 
     Ok(axum::Json(row))
 }
