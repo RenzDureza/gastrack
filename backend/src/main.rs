@@ -59,6 +59,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/fuel_types", get(fuel_types))
         .route("/stations/{city}", get(stations))
         .route("/history/{city}", get(price_history_city))
+        .route("/cities", get(cities))
         .with_state(pool);
     println!("Listening on {}", "0.0.0.0:8080");
 
@@ -185,6 +186,17 @@ async fn price_history_city(
     .fetch_all(&pool)
     .await
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+
+    Ok(axum::Json(row))
+}
+
+async fn cities(
+    State(pool): State<PgPool>,
+) -> Result<axum::Json<Vec<String>>, (StatusCode, String)> {
+    let row = sqlx::query_scalar("SELECT DISTINCT city FROM stations ORDER BY city;")
+        .fetch_all(&pool)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
 
     Ok(axum::Json(row))
 }
